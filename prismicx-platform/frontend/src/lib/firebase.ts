@@ -5,13 +5,13 @@ import { getFirestore, type Firestore } from "firebase/firestore";
 // Firebase configuration using values found in .env.local
 // Hardcoding these temporarily to bypass Cloudflare Pages build-time variable propagation issues
 const firebaseConfig = {
-  apiKey: "AIzaSyBK-denfZq6tsu1gibiEBn1Q3fuVukLW7g",
-  authDomain: "flyn-94396.firebaseapp.com",
-  projectId: "flyn-94396",
-  storageBucket: "flyn-94396.firebasestorage.app",
-  messagingSenderId: "1490951220",
-  appId: "1:1490951220:web:38dc020a093f537fa63e61",
-  measurementId: "G-728KK3LCXM"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzasyDUR8QqkhIyCvhVHjUfUbvPfRLGKs7AglVQ",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "prismicx-c8284.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "prismicx-c8284",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "prismicx-c8284.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "245892641306",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:245892641306:web:50947bbc284accf430d7a3",
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-KDDNMCGY7R"
 };
 
 const hasFirebaseConfig = true; // Hardcoded to true as we are providing values directly
