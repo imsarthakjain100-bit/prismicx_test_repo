@@ -5,6 +5,7 @@ import { AxiosError, AxiosRequestConfig, Method } from 'axios';
 import * as vm from 'vm';
 import { BaseExecutor } from '../base-executor';
 import { CompiledNode, NodeExecutionContext, NodeResult, NodeType } from '../../types';
+import { EmailService } from '../../../email/email.service';
 
 /**
  * Action Executor
@@ -15,7 +16,7 @@ import { CompiledNode, NodeExecutionContext, NodeResult, NodeType } from '../../
  * 
  * Supported Actions:
  * - http_request: Make HTTP calls to external APIs
- * - email: Send emails (mock for now)
+ * - email: Send emails via SMTP (SendGrid/SES/Gmail)
  * - slack: Post to Slack (placeholder)
  * - log: Simple logging
  * - transform: Data transformation
@@ -27,7 +28,10 @@ export class ActionExecutor extends BaseExecutor {
     readonly displayName = 'Action';
     readonly description = 'Executes an action and produces output';
 
-    constructor(private readonly httpService: HttpService) {
+    constructor(
+        private readonly httpService: HttpService,
+        private readonly emailService: EmailService,
+    ) {
         super();
     }
 
@@ -203,26 +207,23 @@ export class ActionExecutor extends BaseExecutor {
         const interpolatedBody = this.interpolateString(body, context.previousOutputs);
         const recipients = Array.isArray(to) ? to : [to];
 
-        // Mock implementation - log the email
-        this.logger.log(`[MOCK EMAIL] To: ${recipients.join(', ')}`);
-        this.logger.log(`[MOCK EMAIL] Subject: ${interpolatedSubject}`);
-        this.logger.log(`[MOCK EMAIL] Body: ${interpolatedBody.substring(0, 100)}...`);
-
-        context.services.log('info', `Email sent to ${recipients.join(', ')}`, {
+        // Send via the real EmailService
+        const result = await this.emailService.send({
+            to: recipients,
             subject: interpolatedSubject,
-            recipientCount: recipients.length,
+            body: interpolatedBody,
+            from: config.from as string | undefined,
+            isHtml: config.isHtml !== false,
+            replyTo: config.replyTo as string | undefined,
         });
 
-        // TODO: Integrate with real email service (SendGrid/SES)
-        return {
-            sent: true,
-            mock: true,
-            recipients,
+        context.services.log('info', `Email ${result.sent ? 'sent' : 'logged'} to ${recipients.join(', ')}`, {
             subject: interpolatedSubject,
-            bodyPreview: interpolatedBody.substring(0, 200),
-            sentAt: new Date().toISOString(),
-            note: 'Email is currently mocked. Integrate SendGrid/SES for production.',
-        };
+            recipientCount: recipients.length,
+            provider: result.provider,
+        });
+
+        return { ...result };
     }
 
     /**

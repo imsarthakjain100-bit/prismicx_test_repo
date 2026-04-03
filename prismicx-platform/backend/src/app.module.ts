@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { EmailModule } from './email';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -28,6 +29,7 @@ import { EtsyMarketingModule } from './etsy-marketing/etsy-marketing.module';
 @Module({
   imports: [
     MongodbModule,
+    EmailModule,
     ScheduleModule.forRoot(),
     NocoBaseModule,
     FirebaseModule,

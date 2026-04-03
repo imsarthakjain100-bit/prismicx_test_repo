@@ -27,6 +27,7 @@ import {
   Palette,
   CreditCard,
   UserPlus,
+  Shield,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
@@ -68,6 +69,7 @@ const navGroups: NavGroup[] = [
     labelKey: "sidebar.communication",
     items: [
       { icon: Inbox, labelKey: "sidebar.inbox", path: "/inbox", badge: 12, usageMetric: "messages.sent", searchTerms: ["messages", "chat", "conversations"] },
+      { icon: Shield, labelKey: "sidebar.approvals", path: "/approvals", badge: 4, searchTerms: ["approve", "reject", "review", "pending", "workflow approval"] },
     ],
     defaultOpen: true,
   },

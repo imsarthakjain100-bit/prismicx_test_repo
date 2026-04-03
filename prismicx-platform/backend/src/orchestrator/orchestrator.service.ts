@@ -11,8 +11,10 @@ import {
     ExecutionToken,
 } from './types';
 import { WorkflowRuntimeService } from './workflow-runtime';
+import { WorkflowStorageService } from './workflow-storage';
 import { GraphTraversalService } from './graph-traversal';
 import { ExecutorRegistryService, BaseExecutor } from './node-executor';
+import { RetryPolicyService } from './retry';
 import {
     ActionExecutor,
     ConditionExecutor,
@@ -57,8 +59,10 @@ export class OrchestratorService implements OnModuleInit {
 
     constructor(
         private readonly runtime: WorkflowRuntimeService,
+        private readonly storage: WorkflowStorageService,
         private readonly traversal: GraphTraversalService,
         private readonly executorRegistry: ExecutorRegistryService,
+        private readonly retryPolicy: RetryPolicyService,
         // Inject executors for registration
         private readonly actionExecutor: ActionExecutor,
         private readonly conditionExecutor: ConditionExecutor,
@@ -277,10 +281,45 @@ export class OrchestratorService implements OnModuleInit {
                 });
                 return;
             } else if (result.status === 'FAILED') {
-                // Handle failure
+                // Handle failure with retry for retryable errors
                 if (result.error.retryable) {
-                    // TODO: Implement retry logic
                     this.logger.warn(`Retryable error at node ${nodeId}: ${result.error.message}`);
+                    const retryResult = await this.retryPolicy.execute(
+                        async () => {
+                            const retried = await this.executeNode(workflow, workflowRun, currentToken, node);
+                            if (retried.status === 'FAILED') {
+                                throw new Error(retried.error.message);
+                            }
+                            return retried;
+                        },
+                        { maxRetries: 2, initialDelayMs: 1000, maxDelayMs: 10000, backoffMultiplier: 2 },
+                        `node ${nodeId} (${node.type})`,
+                    );
+
+                    if (retryResult.success && retryResult.result) {
+                        // Retry succeeded — continue execution with the successful result
+                        const retriedResult = retryResult.result as { status: 'COMPLETED'; output: Record<string, unknown> };
+                        await this.runtime.updateContext(workflowRun.id, {
+                            nodeOutputs: { [nodeId]: retriedResult.output },
+                        });
+                        const outputsWithCurrent = { ...workflowRun.context.nodeOutputs, [nodeId]: retriedResult.output };
+                        const enrichedForTraversal = this.buildEnrichedOutputs(workflow, outputsWithCurrent);
+                        const nextNodeIds = this.traversal.getNextNodes(workflow, nodeId, retriedResult, enrichedForTraversal);
+                        currentToken.visitedNodes.push(nodeId);
+                        if (nextNodeIds.length === 1) {
+                            currentToken.currentNodeId = nextNodeIds[0];
+                            currentToken.data = retriedResult.output;
+                            await this.runtime.updateToken(workflowRun.id, currentToken.id, currentToken);
+                            continue; // continue the while loop
+                        } else if (nextNodeIds.length > 1) {
+                            await this.handleParallelExecution(workflow, workflowRun, currentToken, nextNodeIds, retriedResult.output);
+                            return;
+                        }
+                        // No next nodes — end of path
+                        await this.runtime.updateToken(workflowRun.id, currentToken.id, { status: TokenStatus.COMPLETED });
+                        await this.checkWorkflowCompletion(workflowRun.id);
+                        return;
+                    }
                 }
 
                 await this.handleExecutionFailure(workflowRun.id, nodeId, result.error);
@@ -551,13 +590,53 @@ export class OrchestratorService implements OnModuleInit {
         await this.runtime.updateContext(runId, { resumeData });
         await this.runtime.updateStatus(runId, WorkflowRunStatus.RUNNING);
 
+        // Load workflow definition from storage
+        const workflow = await this.storage.get(workflowRun.workflowId);
+        if (!workflow) {
+            this.logger.error(`Cannot resume: workflow definition ${workflowRun.workflowId} not found`);
+            await this.runtime.updateStatus(runId, WorkflowRunStatus.FAILED);
+            return this.runtime.getWorkflowRun(runId);
+        }
+
         // Get waiting tokens and resume execution
         const tokens = await this.runtime.getActiveTokens(runId);
         const waitingTokens = tokens.filter(t => t.status === TokenStatus.WAITING);
 
-        // TODO: Load workflow definition and continue execution
-        // This requires storing the workflow definition or fetching it
+        for (const token of waitingTokens) {
+            // Reactivate the token with resume data
+            token.status = TokenStatus.ACTIVE;
+            token.data = { ...token.data, ...resumeData };
+            await this.runtime.updateToken(runId, token.id, {
+                status: TokenStatus.ACTIVE,
+                data: token.data,
+            });
 
+            // Move to the next node after the wait/approval node
+            const currentNodeId = token.currentNodeId;
+            const node = this.traversal.getNode(workflow, currentNodeId);
+            if (node) {
+                const enrichedOutputs = this.buildEnrichedOutputs(workflow, workflowRun.context.nodeOutputs);
+                const fakeResult: NodeResult = {
+                    status: 'COMPLETED',
+                    output: { ...resumeData, resumedAt: new Date().toISOString() },
+                };
+                await this.runtime.updateContext(runId, {
+                    nodeOutputs: { [currentNodeId]: fakeResult.output },
+                });
+                const nextNodeIds = this.traversal.getNextNodes(workflow, currentNodeId, fakeResult, enrichedOutputs);
+
+                if (nextNodeIds.length > 0) {
+                    token.currentNodeId = nextNodeIds[0];
+                    token.visitedNodes.push(currentNodeId);
+                    await this.runtime.updateToken(runId, token.id, token);
+                    await this.executeFromToken(workflow, workflowRun, token);
+                } else {
+                    await this.runtime.updateToken(runId, token.id, { status: TokenStatus.COMPLETED });
+                }
+            }
+        }
+
+        await this.checkWorkflowCompletion(runId);
         return this.runtime.getWorkflowRun(runId);
     }
 

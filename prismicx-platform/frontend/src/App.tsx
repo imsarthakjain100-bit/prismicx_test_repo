@@ -42,6 +42,7 @@ import PluginRegistry from "./pages/PluginRegistry";
 import WhatsAppCRM from "./pages/WhatsAppCRM";
 import EsimLanding from "./pages/EsimLanding";
 import DataSources from "./pages/DataSources";
+import ApprovalInbox from "./pages/ApprovalInbox";
 import { API_BASE_URL } from "@/lib/api";
 
 const queryClient = new QueryClient();
@@ -111,6 +112,7 @@ const AppRoutes = () => {
       p.startsWith('/ai-agents') ||
       p.startsWith('/plugins') ||
       p.startsWith('/data-sources') ||
+      p.startsWith('/approvals') ||
       p.startsWith('/execution-viewer') ||
       p.startsWith('/admin');
 
@@ -195,6 +197,7 @@ const AppRoutes = () => {
         <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
         <Route path="/dashboard/:module" element={<ProtectedRoute><DashboardModule /></ProtectedRoute>} />
         <Route path="/inbox" element={<ProtectedRoute><Inbox /></ProtectedRoute>} />
+        <Route path="/approvals" element={<ProtectedRoute><ApprovalInbox /></ProtectedRoute>} />
         <Route path="/dialer" element={<ProtectedRoute><Dialer /></ProtectedRoute>} />
         <Route path="/automations" element={<ProtectedRoute><Automations /></ProtectedRoute>} />
         <Route path="/ai-agents" element={<ProtectedRoute><AIAgents /></ProtectedRoute>} />

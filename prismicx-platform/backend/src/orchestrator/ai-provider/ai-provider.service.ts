@@ -18,6 +18,8 @@ import {
     DEFAULT_MODELS,
 } from './ai-provider.interface';
 import { GeminiProvider } from './gemini.provider';
+import { OpenAIProvider } from './openai.provider';
+import { AnthropicProvider } from './anthropic.provider';
 
 @Injectable()
 export class AIProviderService implements OnModuleInit {
@@ -90,11 +92,9 @@ export class AIProviderService implements OnModuleInit {
             case 'gemini':
                 return new GeminiProvider(config);
             case 'openai':
-                // TODO: Implement OpenAI provider
-                throw new Error('OpenAI provider not yet implemented');
+                return new OpenAIProvider(config);
             case 'anthropic':
-                // TODO: Implement Anthropic provider
-                throw new Error('Anthropic provider not yet implemented');
+                return new AnthropicProvider(config);
             default:
                 throw new Error(`Unknown AI provider: ${type}`);
         }

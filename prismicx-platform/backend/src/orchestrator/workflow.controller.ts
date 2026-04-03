@@ -7,6 +7,7 @@ import {
     Body,
     Param,
     Query,
+    Req,
     HttpException,
     HttpStatus,
     Logger,
@@ -71,8 +72,9 @@ export class WorkflowController {
      * POST /api/workflows
      */
     @Post()
-    async create(@Body() dto: CreateWorkflowDto) {
-        this.logger.log(`Creating workflow: ${dto.name}`);
+    async create(@Body() dto: CreateWorkflowDto, @Req() req: any) {
+        const createdBy = req.user?.uid || req.user?.email || 'api';
+        this.logger.log(`Creating workflow: ${dto.name} (by ${createdBy})`);
 
         const workflow: CompiledWorkflow = {
             id: '', // Will be generated
@@ -85,7 +87,7 @@ export class WorkflowController {
             metadata: {
                 createdAt: new Date(),
                 updatedAt: new Date(),
-                createdBy: 'api', // TODO: Get from auth context
+                createdBy,
                 ...dto.metadata,
             },
         };

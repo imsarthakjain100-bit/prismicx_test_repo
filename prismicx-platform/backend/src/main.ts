@@ -44,6 +44,7 @@ async function bootstrap() {
         'https://myprismicxai.com',
         'https://esim.myprismicxai.com',
         'https://app.myprismicxai.com',
+        'https://prismicx-test-repo.vercel.app',
       ];
 
       const allAllowed = [...new Set([...allowedOrigins, ...defaultOrigins])];

@@ -1,12 +1,11 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect } from "react";
-import { collection, addDoc, updateDoc, doc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp } from "firebase/firestore";
+import React, { createContext, useContext, useState, useCallback, ReactNode, useEffect, useRef } from "react";
+import { collection, addDoc, updateDoc, doc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp, getDocs, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 // ==========================================
-// FIREBASE DATABASE PLACEHOLDER
-// This context will be connected to Firebase later.
-// All CRUD operations here are currently using mock data.
-// Replace the mock implementations with Firebase calls when ready.
+// FIREBASE-CONNECTED MARKETING DASHBOARD
+// All CRUD operations persist to Firestore.
+// When a collection is empty, seed data is written once.
 // ==========================================
 
 export interface Lead {
@@ -122,8 +121,10 @@ interface MarketingDashboardContextType {
 
 const MarketingDashboardContext = createContext<MarketingDashboardContextType | undefined>(undefined);
 
-// Mock data generators
-function generateMockLeads(): Lead[] {
+// ==========================================
+// Seed data generators (used to populate Firestore once)
+// ==========================================
+function generateSeedLeads(): Omit<Lead, "id">[] {
   const sources: Lead["source"][] = ["whatsapp", "email", "webchat", "forms", "api", "referral"];
   const statuses: Lead["status"][] = ["new", "contacted", "qualified", "trial", "activated", "paid", "lost"];
   const names = [
@@ -132,7 +133,6 @@ function generateMockLeads(): Lead[] {
   ];
 
   return names.map((name, i) => ({
-    id: `lead-${i + 1}`,
     name,
     email: `${name.toLowerCase().replace(" ", ".")}@example.com`,
     phone: `+1555${String(1000000 + i).slice(1)}`,
@@ -146,10 +146,9 @@ function generateMockLeads(): Lead[] {
   }));
 }
 
-function generateMockCampaigns(): Campaign[] {
+function generateSeedCampaigns(): Omit<Campaign, "id">[] {
   return [
     {
-      id: "camp-1",
       name: "WhatsApp Welcome Series",
       type: "whatsapp",
       status: "active",
@@ -160,7 +159,6 @@ function generateMockCampaigns(): Campaign[] {
       createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
     },
     {
-      id: "camp-2",
       name: "Trial Activation Email",
       type: "email",
       status: "active",
@@ -171,7 +169,6 @@ function generateMockCampaigns(): Campaign[] {
       createdAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
     },
     {
-      id: "camp-3",
       name: "Enterprise Demo Outreach",
       type: "email",
       status: "scheduled",
@@ -185,7 +182,40 @@ function generateMockCampaigns(): Campaign[] {
   ];
 }
 
-function generateMockOnboarding(): OnboardingChecklist[] {
+function generateSeedContent(): Omit<ContentAsset, "id">[] {
+  return [
+    { name: "PRISMICX AI Sales Deck", type: "pitch-deck", url: "/assets/deck.pdf", version: "2.4", downloads: 234, lastUpdated: "2026-01-15" },
+    { name: "WhatsApp CRM One-Pager", type: "one-pager", url: "/assets/whatsapp.pdf", version: "1.2", downloads: 156, lastUpdated: "2026-01-20" },
+    { name: "Platform Demo Video", type: "video", url: "/assets/demo.mp4", version: "3.0", downloads: 89, lastUpdated: "2026-01-10" },
+    { name: "Pricing FAQ", type: "faq", url: "/assets/faq.pdf", version: "1.5", downloads: 312, lastUpdated: "2026-01-25" },
+    { name: "Enterprise Case Study", type: "case-study", url: "/assets/case.pdf", version: "1.0", downloads: 67, lastUpdated: "2026-01-18" },
+  ];
+}
+
+function generateSeedTeam(): TeamMember[] {
+  return [
+    {
+      id: "tm-1",
+      name: "Alice Johnson",
+      role: "marketer",
+      metrics: { leadsContacted: 145, trialsActivated: 34, paidConversions: 12, revenueInfluenced: 24500 },
+    },
+    {
+      id: "tm-2",
+      name: "Bob Williams",
+      role: "sales",
+      metrics: { leadsContacted: 89, trialsActivated: 28, paidConversions: 18, revenueInfluenced: 42000 },
+    },
+    {
+      id: "tm-3",
+      name: "Carol Davis",
+      role: "marketer",
+      metrics: { leadsContacted: 167, trialsActivated: 41, paidConversions: 15, revenueInfluenced: 31200 },
+    },
+  ];
+}
+
+function generateSeedOnboarding(): OnboardingChecklist[] {
   return [
     {
       productId: "whatsapp-crm",
@@ -223,79 +253,106 @@ function generateMockOnboarding(): OnboardingChecklist[] {
   ];
 }
 
-function generateMockContent(): ContentAsset[] {
-  return [
-    { id: "1", name: "PRISMICX AI Sales Deck", type: "pitch-deck", url: "/assets/deck.pdf", version: "2.4", downloads: 234, lastUpdated: "2026-01-15" },
-    { id: "2", name: "WhatsApp CRM One-Pager", type: "one-pager", url: "/assets/whatsapp.pdf", version: "1.2", downloads: 156, lastUpdated: "2026-01-20" },
-    { id: "3", name: "Platform Demo Video", type: "video", url: "/assets/demo.mp4", version: "3.0", downloads: 89, lastUpdated: "2026-01-10" },
-    { id: "4", name: "Pricing FAQ", type: "faq", url: "/assets/faq.pdf", version: "1.5", downloads: 312, lastUpdated: "2026-01-25" },
-    { id: "5", name: "Enterprise Case Study", type: "case-study", url: "/assets/case.pdf", version: "1.0", downloads: 67, lastUpdated: "2026-01-18" },
-  ];
-}
-
-function generateMockTeam(): TeamMember[] {
-  return [
-    {
-      id: "tm-1",
-      name: "Alice Johnson",
-      role: "marketer",
-      metrics: { leadsContacted: 145, trialsActivated: 34, paidConversions: 12, revenueInfluenced: 24500 },
-    },
-    {
-      id: "tm-2",
-      name: "Bob Williams",
-      role: "sales",
-      metrics: { leadsContacted: 89, trialsActivated: 28, paidConversions: 18, revenueInfluenced: 42000 },
-    },
-    {
-      id: "tm-3",
-      name: "Carol Davis",
-      role: "marketer",
-      metrics: { leadsContacted: 167, trialsActivated: 41, paidConversions: 15, revenueInfluenced: 31200 },
-    },
-  ];
+// ==========================================
+// Helper: seed a Firestore collection if empty
+// ==========================================
+async function seedCollectionIfEmpty<T extends Record<string, unknown>>(
+  collectionName: string,
+  seedData: T[],
+): Promise<void> {
+  if (!db) return;
+  try {
+    const snap = await getDocs(collection(db, collectionName));
+    if (snap.empty) {
+      for (const item of seedData) {
+        await addDoc(collection(db, collectionName), item);
+      }
+      console.log(`[Marketing] Seeded ${seedData.length} docs into ${collectionName}`);
+    }
+  } catch (err) {
+    console.warn(`[Marketing] Failed to seed ${collectionName}:`, err);
+  }
 }
 
 export function MarketingDashboardProvider({ children }: { children: ReactNode }) {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [onboardingChecklists, setOnboardingChecklists] = useState<OnboardingChecklist[]>(generateMockOnboarding());
+  const [onboardingChecklists, setOnboardingChecklists] = useState<OnboardingChecklist[]>([]);
   const [contentAssets, setContentAssets] = useState<ContentAsset[]>([]);
-  const [teamMembers] = useState<TeamMember[]>(generateMockTeam());
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const seeded = useRef(false);
 
-  // Subscribe to Leads
+  // ── One-time seed ──
   useEffect(() => {
-    if (!db) return;
-    const q = query(collection(db, "leads"), orderBy("createdAt", "desc"));
-    const unsub = onSnapshot(q, (snap) => {
-      const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Lead));
-      setLeads(data.length > 0 ? data : generateMockLeads());
+    if (!db || seeded.current) return;
+    seeded.current = true;
+    (async () => {
+      await seedCollectionIfEmpty("leads", generateSeedLeads() as any[]);
+      await seedCollectionIfEmpty("campaigns", generateSeedCampaigns() as any[]);
+      await seedCollectionIfEmpty("content_assets", generateSeedContent() as any[]);
+      // Team & onboarding use doc IDs
+      try {
+        const teamSnap = await getDocs(collection(db, "team_members"));
+        if (teamSnap.empty) {
+          for (const m of generateSeedTeam()) {
+            await setDoc(doc(db, "team_members", m.id), m);
+          }
+        }
+        const obSnap = await getDocs(collection(db, "onboarding_checklists"));
+        if (obSnap.empty) {
+          for (const ob of generateSeedOnboarding()) {
+            await setDoc(doc(db, "onboarding_checklists", ob.productId), ob);
+          }
+        }
+      } catch (e) {
+        console.warn("[Marketing] Seed error:", e);
+      }
+    })();
+  }, []);
+
+  // ── Realtime subscriptions ──
+  useEffect(() => {
+    if (!db) {
+      // Fallback: no Firebase → use in-memory seed data
+      setLeads(generateSeedLeads().map((l, i) => ({ ...l, id: `lead-${i + 1}` })));
+      setCampaigns(generateSeedCampaigns().map((c, i) => ({ ...c, id: `camp-${i + 1}` })));
+      setContentAssets(generateSeedContent().map((a, i) => ({ ...a, id: `asset-${i + 1}` })));
+      setTeamMembers(generateSeedTeam());
+      setOnboardingChecklists(generateSeedOnboarding());
       setIsLoading(false);
-    });
-    return () => unsub();
-  }, []);
+      return;
+    }
 
-  // Subscribe to Campaigns
-  useEffect(() => {
-    if (!db) return;
-    const q = query(collection(db, "campaigns"), orderBy("createdAt", "desc"));
-    const unsub = onSnapshot(q, (snap) => {
-      const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Campaign));
-      setCampaigns(data.length > 0 ? data : generateMockCampaigns());
-    });
-    return () => unsub();
-  }, []);
+    const unsubs: (() => void)[] = [];
 
-  // Subscribe to Content Assets
-  useEffect(() => {
-    if (!db) return;
-    const q = query(collection(db, "content_assets"), orderBy("lastUpdated", "desc"));
-    const unsub = onSnapshot(q, (snap) => {
-      const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as ContentAsset));
-      setContentAssets(data.length > 0 ? data : generateMockContent());
-    });
-    return () => unsub();
+    // Leads
+    unsubs.push(onSnapshot(query(collection(db, "leads"), orderBy("createdAt", "desc")), (snap) => {
+      setLeads(snap.docs.map(d => ({ id: d.id, ...d.data() } as Lead)));
+      setIsLoading(false);
+    }));
+
+    // Campaigns
+    unsubs.push(onSnapshot(query(collection(db, "campaigns"), orderBy("createdAt", "desc")), (snap) => {
+      setCampaigns(snap.docs.map(d => ({ id: d.id, ...d.data() } as Campaign)));
+    }));
+
+    // Content Assets
+    unsubs.push(onSnapshot(query(collection(db, "content_assets"), orderBy("lastUpdated", "desc")), (snap) => {
+      setContentAssets(snap.docs.map(d => ({ id: d.id, ...d.data() } as ContentAsset)));
+    }));
+
+    // Team Members
+    unsubs.push(onSnapshot(collection(db, "team_members"), (snap) => {
+      setTeamMembers(snap.docs.map(d => ({ id: d.id, ...d.data() } as TeamMember)));
+    }));
+
+    // Onboarding Checklists
+    unsubs.push(onSnapshot(collection(db, "onboarding_checklists"), (snap) => {
+      setOnboardingChecklists(snap.docs.map(d => (d.data() as OnboardingChecklist)));
+    }));
+
+    return () => unsubs.forEach(u => u());
   }, []);
 
   const funnelMetrics: FunnelMetrics = {
@@ -303,7 +360,7 @@ export function MarketingDashboardProvider({ children }: { children: ReactNode }
     trials: leads.filter(l => ["trial", "activated", "paid"].includes(l.status)).length,
     activated: leads.filter(l => ["activated", "paid"].includes(l.status)).length,
     paid: leads.filter(l => l.status === "paid").length,
-    conversionRate: Math.round((leads.filter(l => l.status === "paid").length / leads.length) * 100),
+    conversionRate: leads.length > 0 ? Math.round((leads.filter(l => l.status === "paid").length / leads.length) * 100) : 0,
   };
 
   const aiRecommendations = [
@@ -313,93 +370,82 @@ export function MarketingDashboardProvider({ children }: { children: ReactNode }
     { id: "ai-4", type: "upgrade" as const, message: "TechStart is ready for Pro plan upgrade based on usage", priority: "medium" as const },
   ];
 
+  // ── CRUD Operations (all Firebase-first) ──
+
   const addLead = useCallback(async (lead: Omit<Lead, "id" | "createdAt" | "lastActivity">) => {
+    const now = new Date().toISOString();
+    const data = { ...lead, createdAt: now, lastActivity: now };
     if (db) {
-      await addDoc(collection(db, "leads"), {
-        ...lead,
-        createdAt: new Date().toISOString(),
-        lastActivity: new Date().toISOString()
-      });
-      return;
+      await addDoc(collection(db, "leads"), data);
+    } else {
+      setLeads(prev => [{ ...data, id: `lead-${Date.now()}` }, ...prev]);
     }
-    const newLead: Lead = {
-      ...lead,
-      id: `lead-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      lastActivity: new Date().toISOString(),
-    };
-    setLeads(prev => [newLead, ...prev]);
   }, []);
 
   const updateLead = useCallback(async (id: string, updates: Partial<Lead>) => {
+    const data = { ...updates, lastActivity: new Date().toISOString() };
     if (db) {
-      await updateDoc(doc(db, "leads", id), {
-        ...updates,
-        lastActivity: new Date().toISOString()
-      });
-      return;
+      await updateDoc(doc(db, "leads", id), data);
+    } else {
+      setLeads(prev => prev.map(l => l.id === id ? { ...l, ...data } : l));
     }
-    setLeads(prev => prev.map(l => l.id === id ? { ...l, ...updates, lastActivity: new Date().toISOString() } : l));
   }, []);
 
   const deleteLead = useCallback(async (id: string) => {
     if (db) {
       await deleteDoc(doc(db, "leads", id));
-      return;
+    } else {
+      setLeads(prev => prev.filter(l => l.id !== id));
     }
-    setLeads(prev => prev.filter(l => l.id !== id));
   }, []);
 
   const addCampaign = useCallback(async (campaign: Omit<Campaign, "id" | "createdAt">) => {
+    const data = { ...campaign, createdAt: new Date().toISOString() };
     if (db) {
-      await addDoc(collection(db, "campaigns"), {
-        ...campaign,
-        createdAt: new Date().toISOString()
-      });
-      return;
+      await addDoc(collection(db, "campaigns"), data);
+    } else {
+      setCampaigns(prev => [{ ...data, id: `camp-${Date.now()}` }, ...prev]);
     }
-    const newCampaign: Campaign = {
-      ...campaign,
-      id: `camp-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    setCampaigns(prev => [newCampaign, ...prev]);
   }, []);
 
-  const updateCampaign = useCallback((id: string, updates: Partial<Campaign>) => {
-    setCampaigns(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
+  const updateCampaign = useCallback(async (id: string, updates: Partial<Campaign>) => {
+    if (db) {
+      await updateDoc(doc(db, "campaigns", id), updates as Record<string, unknown>);
+    } else {
+      setCampaigns(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
+    }
   }, []);
 
-  const updateOnboardingStep = useCallback((productId: string, stepId: string, completed: boolean) => {
+  const updateOnboardingStep = useCallback(async (productId: string, stepId: string, completed: boolean) => {
     setOnboardingChecklists(prev => prev.map(checklist => {
       if (checklist.productId === productId) {
-        return {
+        const updated = {
           ...checklist,
           steps: checklist.steps.map(step => step.id === stepId ? { ...step, completed } : step),
         };
+        // Persist to Firestore
+        if (db) {
+          setDoc(doc(db, "onboarding_checklists", productId), updated).catch(console.error);
+        }
+        return updated;
       }
       return checklist;
     }));
   }, []);
 
-  const addContentAsset = useCallback((asset: Omit<ContentAsset, "id" | "downloads" | "lastUpdated">) => {
-    const newAsset: ContentAsset = {
-      ...asset,
-      id: `asset-${Date.now()}`,
-      downloads: 0,
-      lastUpdated: new Date().toISOString().split("T")[0],
-    };
-    setContentAssets(prev => [newAsset, ...prev]);
+  const addContentAsset = useCallback(async (asset: Omit<ContentAsset, "id" | "downloads" | "lastUpdated">) => {
+    const data = { ...asset, downloads: 0, lastUpdated: new Date().toISOString().split("T")[0] };
+    if (db) {
+      await addDoc(collection(db, "content_assets"), data);
+    } else {
+      setContentAssets(prev => [{ ...data, id: `asset-${Date.now()}` }, ...prev]);
+    }
   }, []);
 
   const refreshData = useCallback(async () => {
     setIsLoading(true);
-    // ==========================================
-    // FIREBASE: Replace with Firebase fetch
-    // const leadsSnapshot = await firebase.firestore().collection('leads').get()
-    // setLeads(leadsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })))
-    // ==========================================
-    await new Promise(resolve => setTimeout(resolve, 500));
+    // Firestore listeners handle auto-refresh; this is just for the loading spinner
+    await new Promise(resolve => setTimeout(resolve, 300));
     setIsLoading(false);
   }, []);
 
