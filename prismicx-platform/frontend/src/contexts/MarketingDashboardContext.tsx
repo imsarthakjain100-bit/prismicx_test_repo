@@ -121,158 +121,11 @@ interface MarketingDashboardContextType {
 
 const MarketingDashboardContext = createContext<MarketingDashboardContextType | undefined>(undefined);
 
-// ==========================================
-// Seed data generators (used to populate Firestore once)
-// ==========================================
-function generateSeedLeads(): Omit<Lead, "id">[] {
-  const sources: Lead["source"][] = ["whatsapp", "email", "webchat", "forms", "api", "referral"];
-  const statuses: Lead["status"][] = ["new", "contacted", "qualified", "trial", "activated", "paid", "lost"];
-  const names = [
-    "John Smith", "Maria Garcia", "David Chen", "Sarah Johnson", "Michael Brown",
-    "Emily Davis", "James Wilson", "Lisa Anderson", "Robert Taylor", "Jennifer Martinez"
-  ];
-
-  return names.map((name, i) => ({
-    name,
-    email: `${name.toLowerCase().replace(" ", ".")}@example.com`,
-    phone: `+1555${String(1000000 + i).slice(1)}`,
-    company: ["Acme Corp", "TechStart", "GlobalInc", "LocalBiz", "StartupXYZ"][i % 5],
-    source: sources[i % sources.length],
-    status: statuses[i % statuses.length],
-    assignedTo: ["tm-1", "tm-2", "tm-3"][i % 3],
-    score: Math.floor(Math.random() * 50) + 50,
-    createdAt: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString(),
-    lastActivity: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString(),
-  }));
-}
-
-function generateSeedCampaigns(): Omit<Campaign, "id">[] {
-  return [
-    {
-      name: "WhatsApp Welcome Series",
-      type: "whatsapp",
-      status: "active",
-      targetCount: 500,
-      sentCount: 423,
-      openRate: 89,
-      responseRate: 34,
-      createdAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      name: "Trial Activation Email",
-      type: "email",
-      status: "active",
-      targetCount: 200,
-      sentCount: 200,
-      openRate: 45,
-      responseRate: 12,
-      createdAt: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      name: "Enterprise Demo Outreach",
-      type: "email",
-      status: "scheduled",
-      targetCount: 50,
-      sentCount: 0,
-      openRate: 0,
-      responseRate: 0,
-      createdAt: new Date().toISOString(),
-      scheduledAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-  ];
-}
-
-function generateSeedContent(): Omit<ContentAsset, "id">[] {
-  return [
-    { name: "PRISMICX AI Sales Deck", type: "pitch-deck", url: "/assets/deck.pdf", version: "2.4", downloads: 234, lastUpdated: "2026-01-15" },
-    { name: "WhatsApp CRM One-Pager", type: "one-pager", url: "/assets/whatsapp.pdf", version: "1.2", downloads: 156, lastUpdated: "2026-01-20" },
-    { name: "Platform Demo Video", type: "video", url: "/assets/demo.mp4", version: "3.0", downloads: 89, lastUpdated: "2026-01-10" },
-    { name: "Pricing FAQ", type: "faq", url: "/assets/faq.pdf", version: "1.5", downloads: 312, lastUpdated: "2026-01-25" },
-    { name: "Enterprise Case Study", type: "case-study", url: "/assets/case.pdf", version: "1.0", downloads: 67, lastUpdated: "2026-01-18" },
-  ];
-}
-
-function generateSeedTeam(): TeamMember[] {
-  return [
-    {
-      id: "tm-1",
-      name: "Alice Johnson",
-      role: "marketer",
-      metrics: { leadsContacted: 145, trialsActivated: 34, paidConversions: 12, revenueInfluenced: 24500 },
-    },
-    {
-      id: "tm-2",
-      name: "Bob Williams",
-      role: "sales",
-      metrics: { leadsContacted: 89, trialsActivated: 28, paidConversions: 18, revenueInfluenced: 42000 },
-    },
-    {
-      id: "tm-3",
-      name: "Carol Davis",
-      role: "marketer",
-      metrics: { leadsContacted: 167, trialsActivated: 41, paidConversions: 15, revenueInfluenced: 31200 },
-    },
-  ];
-}
-
-function generateSeedOnboarding(): OnboardingChecklist[] {
-  return [
-    {
-      productId: "whatsapp-crm",
-      productName: "WhatsApp CRM",
-      steps: [
-        { id: "1", label: "Connect WhatsApp Business", completed: true },
-        { id: "2", label: "Import contacts", completed: true },
-        { id: "3", label: "Send first message", completed: false },
-        { id: "4", label: "Set up automation", completed: false },
-      ],
-      activationRate: 68,
-    },
-    {
-      productId: "events",
-      productName: "Events & Ticketing",
-      steps: [
-        { id: "1", label: "Create first event", completed: true },
-        { id: "2", label: "Configure ticketing", completed: true },
-        { id: "3", label: "Share event link", completed: true },
-        { id: "4", label: "First ticket sale", completed: false },
-      ],
-      activationRate: 82,
-    },
-    {
-      productId: "church",
-      productName: "Church Management",
-      steps: [
-        { id: "1", label: "Add church profile", completed: true },
-        { id: "2", label: "Import members", completed: false },
-        { id: "3", label: "Set up giving", completed: false },
-        { id: "4", label: "First donation", completed: false },
-      ],
-      activationRate: 45,
-    },
-  ];
-}
 
 // ==========================================
-// Helper: seed a Firestore collection if empty
+// SEEDING DISABED - Data now managed manually via Firebase or API
 // ==========================================
-async function seedCollectionIfEmpty<T extends Record<string, unknown>>(
-  collectionName: string,
-  seedData: T[],
-): Promise<void> {
-  if (!db) return;
-  try {
-    const snap = await getDocs(collection(db, collectionName));
-    if (snap.empty) {
-      for (const item of seedData) {
-        await addDoc(collection(db, collectionName), item);
-      }
-      console.log(`[Marketing] Seeded ${seedData.length} docs into ${collectionName}`);
-    }
-  } catch (err) {
-    console.warn(`[Marketing] Failed to seed ${collectionName}:`, err);
-  }
-}
+
 
 export function MarketingDashboardProvider({ children }: { children: ReactNode }) {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -283,43 +136,9 @@ export function MarketingDashboardProvider({ children }: { children: ReactNode }
   const [isLoading, setIsLoading] = useState(true);
   const seeded = useRef(false);
 
-  // ── One-time seed ──
-  useEffect(() => {
-    if (!db || seeded.current) return;
-    seeded.current = true;
-    (async () => {
-      await seedCollectionIfEmpty("leads", generateSeedLeads() as any[]);
-      await seedCollectionIfEmpty("campaigns", generateSeedCampaigns() as any[]);
-      await seedCollectionIfEmpty("content_assets", generateSeedContent() as any[]);
-      // Team & onboarding use doc IDs
-      try {
-        const teamSnap = await getDocs(collection(db, "team_members"));
-        if (teamSnap.empty) {
-          for (const m of generateSeedTeam()) {
-            await setDoc(doc(db, "team_members", m.id), m);
-          }
-        }
-        const obSnap = await getDocs(collection(db, "onboarding_checklists"));
-        if (obSnap.empty) {
-          for (const ob of generateSeedOnboarding()) {
-            await setDoc(doc(db, "onboarding_checklists", ob.productId), ob);
-          }
-        }
-      } catch (e) {
-        console.warn("[Marketing] Seed error:", e);
-      }
-    })();
-  }, []);
 
-  // ── Realtime subscriptions ──
   useEffect(() => {
     if (!db) {
-      // Fallback: no Firebase → use in-memory seed data
-      setLeads(generateSeedLeads().map((l, i) => ({ ...l, id: `lead-${i + 1}` })));
-      setCampaigns(generateSeedCampaigns().map((c, i) => ({ ...c, id: `camp-${i + 1}` })));
-      setContentAssets(generateSeedContent().map((a, i) => ({ ...a, id: `asset-${i + 1}` })));
-      setTeamMembers(generateSeedTeam());
-      setOnboardingChecklists(generateSeedOnboarding());
       setIsLoading(false);
       return;
     }

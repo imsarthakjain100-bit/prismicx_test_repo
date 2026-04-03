@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { Settings as SettingsIcon, User, Bell, Shield, Palette, Globe, CreditCard, Users, Mail, Sparkles } from "lucide-react";
+import { Settings as SettingsIcon, User, Bell, Shield, Palette, Globe, CreditCard, Users, Mail, Sparkles, Trash2, Database } from "lucide-react";
+import { db } from "@/lib/firebase";
+import { collection, getDocs, deleteDoc, doc, writeBatch } from "firebase/firestore";
 import { useTranslation } from "react-i18next";
 import AppLayout from "@/components/AppLayout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -181,6 +183,44 @@ const Settings = () => {
     }
   };
 
+  const [isClearingData, setIsClearingData] = useState(false);
+
+  const handleClearDemoData = async () => {
+    if (!db) {
+      toast({ variant: "destructive", title: "Not connected", description: "Firebase is not configured." });
+      return;
+    }
+    if (!confirm("Are you sure? This will permanently delete all demo leads, campaigns, transactions, and metrics. This cannot be undone.")) {
+      return;
+    }
+
+    setIsClearingData(true);
+    try {
+      const collections = [
+        "leads", "campaigns", "content_assets", "team_members", 
+        "onboarding_checklists", "revenue_history", "customer_history", "transactions"
+      ];
+
+      for (const collName of collections) {
+        const snap = await getDocs(collection(db, collName));
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+
+      // Special case for sales_metrics/current doc
+      await deleteDoc(doc(db, "sales_metrics", "current"));
+
+      toast({ title: "Database Cleared", description: "All demo data has been successfully deleted." });
+      setExpandedSection(null);
+    } catch (err) {
+      console.error(err);
+      toast({ variant: "destructive", title: "Cleanup failed", description: "An error occurred while deleting data." });
+    } finally {
+      setIsClearingData(false);
+    }
+  };
+
   const settingsSections = [
     {
       icon: User,
@@ -237,6 +277,13 @@ const Settings = () => {
       description: "Custom branding, colors, and domain",
       href: "/settings/white-label",
       key: "whiteLabel",
+    },
+    {
+      icon: Database,
+      title: "Maintenance & Data",
+      description: "Manage database state and cleanup",
+      href: null,
+      key: "maintenance",
     },
   ];
 
@@ -466,6 +513,44 @@ const Settings = () => {
                             <LanguageSwitcher collapsed={false} variant="sidebar" />
                           </div>
                         </>
+                      )}
+                      {section.key === "maintenance" && (
+                        <div className="space-y-4">
+                          <div className="p-4 rounded-lg bg-destructive/5 border border-destructive/10">
+                            <h4 className="text-sm font-semibold text-destructive flex items-center gap-2">
+                              <Trash2 className="w-4 h-4" />
+                              Destructive Actions
+                            </h4>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              These actions are permanent and cannot be reversed. Use with caution.
+                            </p>
+                            
+                            <div className="mt-4 p-3 rounded bg-background border border-border/50 flex items-center justify-between">
+                              <div>
+                                <p className="text-sm font-medium">Clear All Demo Data</p>
+                                <p className="text-[11px] text-muted-foreground">Deletes leads, campaigns, transactions, and metrics.</p>
+                              </div>
+                              <Button 
+                                variant="destructive" 
+                                size="sm" 
+                                onClick={handleClearDemoData}
+                                disabled={isClearingData}
+                              >
+                                {isClearingData ? "Clearing..." : "Clear Now"}
+                              </Button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between p-3 rounded-lg border border-border/50">
+                            <div>
+                              <p className="text-sm font-medium">Auto-Seeding</p>
+                              <p className="text-[11px] text-muted-foreground">Status: <span className="text-destructive font-bold uppercase">Disabled</span></p>
+                            </div>
+                            <div className="text-[10px] bg-muted px-2 py-1 rounded text-muted-foreground">
+                              MANUAL MODE
+                            </div>
+                          </div>
+                        </div>
                       )}
                     </CardContent>
                   </Card>

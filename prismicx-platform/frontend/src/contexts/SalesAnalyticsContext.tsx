@@ -74,67 +74,28 @@ interface SalesAnalyticsContextType {
   isLoading: boolean;
 }
 
-// ── Seed data generators ──
-function seedMetrics(): SalesMetrics {
-  return {
-    totalRevenue: 125430,
-    monthlyRevenue: 12540,
-    yearlyRevenue: 125430,
-    revenueGrowth: 23.5,
-    totalCustomers: 847,
-    newCustomersThisMonth: 68,
-    customerGrowth: 12.3,
-    avgRevenuePerUser: 148,
-    churnRate: 2.4,
-    conversionRate: 8.7,
-    activePlans: [
-      { planId: "free", planName: "Free", count: 423, revenue: 0 },
-      { planId: "pro", planName: "Pro", count: 312, revenue: 15288 },
-      { planId: "enterprise", planName: "Enterprise", count: 112, revenue: 22288 },
-    ],
-  };
-}
 
-function seedRevenueHistory(): RevenueDataPoint[] {
-  return Array.from({ length: 30 }, (_, i) => {
-    const date = new Date();
-    date.setDate(date.getDate() - (29 - i));
-    return {
-      date: date.toISOString().split("T")[0],
-      revenue: Math.floor(Math.random() * 2000) + 800,
-      subscriptions: Math.floor(Math.random() * 1500) + 600,
-      oneTime: Math.floor(Math.random() * 500) + 200,
-    };
-  });
-}
+// ==========================================
+// SEEDING DISABED - Data now managed manually via Firebase or API
+// ==========================================
 
-function seedCustomerHistory(): CustomerDataPoint[] {
-  return Array.from({ length: 30 }, (_, i) => {
-    const date = new Date();
-    date.setDate(date.getDate() - (29 - i));
-    return {
-      date: date.toISOString().split("T")[0],
-      total: 750 + i * 3 + Math.floor(Math.random() * 10),
-      new: Math.floor(Math.random() * 8) + 2,
-      churned: Math.floor(Math.random() * 3),
-    };
-  });
-}
-
-function seedTransactions(): Omit<Transaction, "id">[] {
-  return [
-    { customerId: "cus_1", customerName: "John Doe", customerEmail: "john@example.com", amount: 4900, currency: "usd", status: "succeeded", type: "subscription", planName: "Pro", createdAt: new Date().toISOString() },
-    { customerId: "cus_2", customerName: "Jane Smith", customerEmail: "jane@example.com", amount: 19900, currency: "usd", status: "succeeded", type: "subscription", planName: "Enterprise", createdAt: new Date(Date.now() - 3600000).toISOString() },
-    { customerId: "cus_3", customerName: "Bob Wilson", customerEmail: "bob@example.com", amount: 4900, currency: "usd", status: "pending", type: "subscription", planName: "Pro", createdAt: new Date(Date.now() - 7200000).toISOString() },
-    { customerId: "cus_4", customerName: "Alice Brown", customerEmail: "alice@example.com", amount: 9900, currency: "usd", status: "succeeded", type: "one_time", createdAt: new Date(Date.now() - 86400000).toISOString() },
-    { customerId: "cus_5", customerName: "Charlie Davis", customerEmail: "charlie@example.com", amount: 4900, currency: "usd", status: "refunded", type: "subscription", planName: "Pro", createdAt: new Date(Date.now() - 172800000).toISOString() },
-  ];
-}
 
 const SalesAnalyticsContext = createContext<SalesAnalyticsContextType | undefined>(undefined);
 
 export function SalesAnalyticsProvider({ children }: { children: ReactNode }) {
-  const [metrics, setMetrics] = useState<SalesMetrics>(seedMetrics());
+  const [metrics, setMetrics] = useState<SalesMetrics>({
+    totalRevenue: 0,
+    monthlyRevenue: 0,
+    yearlyRevenue: 0,
+    revenueGrowth: 0,
+    totalCustomers: 0,
+    newCustomersThisMonth: 0,
+    customerGrowth: 0,
+    avgRevenuePerUser: 0,
+    churnRate: 0,
+    conversionRate: 0,
+    activePlans: [],
+  });
   const [revenueHistory, setRevenueHistory] = useState<RevenueDataPoint[]>([]);
   const [customerHistory, setCustomerHistory] = useState<CustomerDataPoint[]>([]);
   const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([]);
@@ -142,52 +103,9 @@ export function SalesAnalyticsProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const seeded = useRef(false);
 
-  // ── One-time seed ──
-  useEffect(() => {
-    if (!db || seeded.current) return;
-    seeded.current = true;
 
-    (async () => {
-      try {
-        // Seed metrics doc
-        const metricsSnap = await getDocs(collection(db, "sales_metrics"));
-        if (metricsSnap.empty) {
-          await setDoc(doc(db, "sales_metrics", "current"), seedMetrics());
-        }
-        // Seed revenue history
-        const revSnap = await getDocs(collection(db, "revenue_history"));
-        if (revSnap.empty) {
-          for (const pt of seedRevenueHistory()) {
-            await addDoc(collection(db, "revenue_history"), pt);
-          }
-        }
-        // Seed customer history
-        const custSnap = await getDocs(collection(db, "customer_history"));
-        if (custSnap.empty) {
-          for (const pt of seedCustomerHistory()) {
-            await addDoc(collection(db, "customer_history"), pt);
-          }
-        }
-        // Seed transactions
-        const txnSnap = await getDocs(collection(db, "transactions"));
-        if (txnSnap.empty) {
-          for (const t of seedTransactions()) {
-            await addDoc(collection(db, "transactions"), t);
-          }
-        }
-      } catch (err) {
-        console.warn("[SalesAnalytics] Seed error:", err);
-      }
-    })();
-  }, []);
-
-  // ── Realtime subscriptions ──
   useEffect(() => {
     if (!db) {
-      // No Firebase, use local seeds
-      setRevenueHistory(seedRevenueHistory());
-      setCustomerHistory(seedCustomerHistory());
-      setRecentTransactions(seedTransactions().map((t, i) => ({ ...t, id: `txn_${i + 1}` })));
       setIsLoading(false);
       return;
     }

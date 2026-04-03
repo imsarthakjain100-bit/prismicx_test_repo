@@ -27,6 +27,8 @@ interface User {
   name: string;
   role: "owner" | "admin" | "manager" | "agent";
   organizationId: string;
+  emailVerified: boolean;
+  phoneNumber?: string;
 }
 
 interface AuthContextType {
@@ -74,6 +76,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         name: fbUser.displayName || (fbUser.email ? fbUser.email.split("@")[0] : "User"),
         role: role || "admin",
         organizationId,
+        emailVerified: fbUser.emailVerified,
+        phoneNumber: fbUser.phoneNumber || undefined,
       };
       setUser(mapped);
       setIsAuthInitializing(false);
@@ -105,6 +109,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         name: cred.user.displayName || email.split("@")[0],
         role: role || "admin",
         organizationId,
+        emailVerified: cred.user.emailVerified,
+        phoneNumber: cred.user.phoneNumber || undefined,
       };
       setUser(mapped);
       return true;
